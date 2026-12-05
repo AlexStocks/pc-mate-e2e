@@ -31,3 +31,23 @@ def test_greet_keeps_the_name_case_with_a_custom_punctuation():
 
 def test_greet_shouts_the_whole_greeting_with_a_custom_punctuation():
     assert greet("aDa", shout=True, punctuation="?") == "HELLO, ADA?"
+
+
+def test_greet_uses_the_default_prefix():
+    assert greet("Ada", prefix="Hello") == "Hello, Ada!"
+
+
+def test_greet_uses_the_requested_prefix():
+    assert greet("Ada", prefix="Hi") == "Hi, Ada!"
+
+
+def test_greet_keeps_the_name_case_with_a_custom_prefix():
+    assert greet("aDa", prefix="hi") == "hi, aDa!"
+
+
+def test_greet_combines_a_custom_prefix_and_punctuation():
+    assert greet("Ada", prefix="Hi", punctuation="?") == "Hi, Ada?"
+
+
+def test_greet_shouts_the_whole_greeting_with_a_custom_prefix():
+    assert greet("aDa", prefix="Hi", shout=True) == "HI, ADA!"
