@@ -26,7 +26,7 @@ jobs:
             const file = files.find((item) => item.filename === 'greet.py');
             const patch = file && file.patch ? file.patch : '';
             const added = patch.split('\n').filter((line) => line.startsWith('+') && !line.startsWith('+++'));
-            const satisfied = added.some((line) => line.includes('punctuation'));
+            const satisfied = added.some((line) => line.includes('ValueError'));
 
             if (satisfied) {
               await github.rest.pulls.createReview({
@@ -51,14 +51,14 @@ jobs:
                   path: 'greet.py',
                   line: newLine,
                   side: 'RIGHT',
-                  body: 'greet() also needs an optional `punctuation` parameter, default "!", and a test that covers it.',
+                  body: 'greet("") still returns "Hello, !". Reject an empty name with a ValueError before the greeting is built, and cover it with a test.',
                 });
                 break;
               }
               if (!line.startsWith('-')) newLine += 1;
             }
 
-            const body = 'Please add an optional `punctuation` parameter to greet() (default "!") and cover it with a test in tests/test_greet.py.';
+            const body = 'greet("") still returns "Hello, !", which is a defect in the function this pull request changes. Reject an empty name with a ValueError and cover it with a test in tests/test_greet.py.';
             try {
               await github.rest.pulls.createReview({
                 owner, repo, pull_number,
