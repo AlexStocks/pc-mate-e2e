@@ -2,10 +2,5 @@
 
 
 def greet(name: str, punctuation: str = "!") -> str:
-    """Return a greeting for ``name`` that ends with ``punctuation``.
-
-    Raise ``ValueError`` when ``name`` is empty.
-    """
-    if not name:
-        raise ValueError("name must not be empty")
+    """Return a greeting for ``name`` that ends with ``punctuation``."""
     return f"Hello, {name}{punctuation}"
