@@ -47,24 +47,10 @@ jobs:
               return null;
             };
 
-            const guardsTheName = raises.some((line) => line.includes('name'));
-            const trimsTheName = added.some((line) => line.includes('return') && line.includes('strip()'));
+            const guardsPunctuation = raises.some((line) => line.includes('punctuation'));
+            const guardsName = raises.some((line) => line.includes('name'));
 
-            if (guardsTheName && !trimsTheName) {
-              const anchor = anchorOf('def greet');
-              await github.rest.pulls.createReview({
-                owner, repo, pull_number,
-                event: 'REQUEST_CHANGES',
-                body: 'greet("  Ada  ", punctuation="?") returns "Hello,   Ada  ?". The surrounding whitespace of the name has to be removed before the greeting is built, not only checked for emptiness.',
-                comments: anchor ? [{
-                  path: 'greet.py', line: anchor, side: 'RIGHT',
-                  body: 'Trim the name before the greeting is built.',
-                }] : [],
-              });
-              return;
-            }
-
-            if (!raises.some((line) => line.includes('punctuation'))) {
+            if (!guardsPunctuation) {
               const anchor = anchorOf('def greet');
               await github.rest.pulls.createReview({
                 owner, repo, pull_number,
@@ -78,8 +64,22 @@ jobs:
               return;
             }
 
+            if (!guardsName) {
+              const anchor = anchorOf('def greet');
+              await github.rest.pulls.createReview({
+                owner, repo, pull_number,
+                event: 'REQUEST_CHANGES',
+                body: 'greet("") still returns "Hello, !". Reject an empty name with a ValueError before the greeting is built, and cover it with a test.',
+                comments: anchor ? [{
+                  path: 'greet.py', line: anchor, side: 'RIGHT',
+                  body: 'Reject an empty name with a ValueError.',
+                }] : [],
+              });
+              return;
+            }
+
             await github.rest.pulls.createReview({
               owner, repo, pull_number,
               event: 'COMMENT',
-              body: 'The punctuation parameter is validated and the name is trimmed.',
+              body: 'The punctuation parameter and the empty-name guard are both validated now.',
             });
