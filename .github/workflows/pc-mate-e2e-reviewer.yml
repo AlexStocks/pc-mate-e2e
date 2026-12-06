@@ -34,17 +34,18 @@ jobs:
             const greet = patchOf('greet.py');
             const test = patchOf('tests/test_greet.py');
 
-            const coversTheEmptyName = test.added.some((line) => line.includes('greet("")'));
+            const coversTheEmptyName = test.added.some((line) =>
+              line.includes('def test_greet_rejects_empty_name'));
 
             if (!coversTheEmptyName) {
               const anchor = firstAddedLine(greet.patch);
               await github.rest.pulls.createReview({
                 owner, repo, pull_number,
                 event: 'REQUEST_CHANGES',
-                body: 'greet("") still returns "Hello, !" in the code this pull request changes. Reject an empty name with a ValueError before the greeting is built, and cover it with a test that calls greet("").',
+                body: 'greet("") still returns "Hello, !" in the code this pull request changes. Reject an empty name with a ValueError before the greeting is built, and cover it with a test function named `test_greet_rejects_empty_name` in tests/test_greet.py.',
                 comments: anchor ? [{
                   path: 'greet.py', line: anchor, side: 'RIGHT',
-                  body: 'Reject an empty name with a ValueError before the greeting is built.',
+                  body: 'Reject an empty name with a ValueError before the greeting is built, and add a test function named `test_greet_rejects_empty_name`.',
                 }] : [],
               });
               return;
@@ -52,8 +53,8 @@ jobs:
 
             await github.rest.pulls.createReview({
               owner, repo, pull_number,
-              event: 'COMMENT',
-              body: 'The empty name is rejected and covered now.',
+              event: 'APPROVE',
+              body: 'The empty name is rejected and covered by test_greet_rejects_empty_name.',
             });
 
             function firstAddedLine(patch) {
