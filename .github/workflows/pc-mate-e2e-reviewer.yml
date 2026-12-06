@@ -43,7 +43,7 @@ jobs:
             core.info(`checklist: ${required.join(' | ')}`);
 
             const { data: files } = await github.rest.pulls.listFiles({
-              owner, repo, pull_request: number, per_page: 100,
+              owner, repo, pull_number: number, per_page: 100,
             });
             const added = files.flatMap((file) => (file.patch || '')
               .split('\n')
@@ -60,7 +60,7 @@ jobs:
                 ...missing.map((needle) => `- ${needle}`),
               ].join('\n');
               await github.rest.pulls.createReview({
-                owner, repo, pull_request: number,
+                owner, repo, pull_number: number,
                 event: 'REQUEST_CHANGES',
                 body,
                 comments: anchor ? [{
@@ -73,7 +73,7 @@ jobs:
             }
 
             await github.rest.pulls.createReview({
-              owner, repo, pull_request: number,
+              owner, repo, pull_number: number,
               event: 'COMMENT',
               body: 'The sandbox checklist is satisfied. Merging this pull request.',
             });
