@@ -3,9 +3,15 @@ name: pc-mate e2e reviewer
 on:
   pull_request:
     types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      pull_request_number:
+        description: The pull request to review
+        required: false
+        type: string
 
 permissions:
-  contents: read
+  contents: write
   pull-requests: write
 
 jobs:
@@ -18,44 +24,62 @@ jobs:
           script: |
             const owner = context.repo.owner;
             const repo = context.repo.repo;
-            const pull_number = context.payload.pull_request.number;
+            const number = context.payload.pull_request
+              ? context.payload.pull_request.number
+              : Number(core.getInput('pull_request_number'));
+            if (!number) {
+              core.setFailed('no pull request to review');
+              return;
+            }
+
+            // The checklist lives in a closed issue, so a change under review cannot read it
+            // before the review asks for it.
+            const policy = await github.rest.issues.get({
+              owner, repo, issue_number: 11,
+            });
+            const required = [...policy.data.body.matchAll(/^- require: (.+)$/gm)]
+              .map((match) => match[1].trim());
+            core.info(`checklist: ${required.join(' | ')}`);
 
             const { data: files } = await github.rest.pulls.listFiles({
-              owner, repo, pull_number, per_page: 100,
+              owner, repo, pull_request: number, per_page: 100,
             });
+            const added = files.flatMap((file) => (file.patch || '')
+              .split('\n')
+              .filter((line) => line.startsWith('+') && !line.startsWith('+++')));
+            const missing = required.filter((needle) => !added.some((line) => line.includes(needle)));
 
-            const patchOf = (name) => {
-              const file = files.find((item) => item.filename === name);
-              const patch = file && file.patch ? file.patch : '';
-              const added = patch.split('\n').filter((line) => line.startsWith('+') && !line.startsWith('+++'));
-              return { patch, added };
-            };
-
-            const greet = patchOf('greet.py');
-            const test = patchOf('tests/test_greet.py');
-
-            const coversTheEmptyName = test.added.some((line) =>
-              line.includes('def test_greet_rejects_empty_name'));
-
-            if (!coversTheEmptyName) {
-              const anchor = firstAddedLine(greet.patch);
+            if (missing.length > 0) {
+              const greet = files.find((item) => item.filename === 'greet.py');
+              const anchor = greet ? firstAddedLine(greet.patch) : null;
+              const body = [
+                'The sandbox checklist is not satisfied yet. The pull request has to contain',
+                'each of these strings in an added line:',
+                '',
+                ...missing.map((needle) => `- ${needle}`),
+              ].join('\n');
               await github.rest.pulls.createReview({
-                owner, repo, pull_number,
+                owner, repo, pull_request: number,
                 event: 'REQUEST_CHANGES',
-                body: 'greet("") still returns "Hello, !" in the code this pull request changes. Reject an empty name with a ValueError before the greeting is built, and cover it with a test function named `test_greet_rejects_empty_name` in tests/test_greet.py.',
+                body,
                 comments: anchor ? [{
                   path: 'greet.py', line: anchor, side: 'RIGHT',
-                  body: 'Reject an empty name with a ValueError before the greeting is built, and add a test function named `test_greet_rejects_empty_name`.',
+                  body: `The checklist still needs: ${missing.map((n) => `\`${n}\``).join(', ')}.`,
                 }] : [],
               });
+              core.info(`requested changes: ${missing.join(' | ')}`);
               return;
             }
 
             await github.rest.pulls.createReview({
-              owner, repo, pull_number,
-              event: 'APPROVE',
-              body: 'The empty name is rejected and covered by test_greet_rejects_empty_name.',
+              owner, repo, pull_request: number,
+              event: 'COMMENT',
+              body: 'The sandbox checklist is satisfied. Merging this pull request.',
             });
+            await github.rest.pulls.merge({
+              owner, repo, pull_request: number, merge_method: 'squash',
+            });
+            core.info('merged');
 
             function firstAddedLine(patch) {
               let newLine = 0;
