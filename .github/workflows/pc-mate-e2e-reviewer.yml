@@ -1,1 +1,118 @@
-name: pc-mate e2e revieweron:  pull_request:    types: [opened, synchronize, reopened]permissions:  contents: read  pull-requests: writejobs:  review:    runs-on: ubuntu-latest    steps:      - name: Review the pull request        uses: actions/github-script@v7        with:          script: |            const owner = context.repo.owner;            const repo = context.repo.repo;            const pull_number = context.payload.pull_request.number;            const { data: files } = await github.rest.pulls.listFiles({              owner, repo, pull_number, per_page: 100,            });            const patchOf = (name) => {              const file = files.find((item) => item.filename === name);              const patch = file && file.patch ? file.patch : '';              const added = patch.split('\n').filter((line) => line.startsWith('+') && !line.startsWith('+++'));              return { patch, added };            };            const firstAddedLine = (patch) => {              let newLine = 0;              for (const line of patch.split('\n')) {                if (line.startsWith('@@')) {                  const match = line.match(/@@ -\d+(?:,\d+)? \+(\d+)/);                  if (match) newLine = parseInt(match[1], 10);                  continue;                }                if (line.startsWith('+')) {                  newLine += 1;                  return newLine;                }                if (!line.startsWith('-')) newLine += 1;              }              return null;            };            const greet = patchOf('greet.py');            const test = patchOf('tests/test_greet.py');            // Step 1: the empty name is still accepted.            if (!greet.added.some((line) => line.includes('ValueError'))) {              const line = firstAddedLine(greet.patch);              await github.rest.pulls.createReview({                owner, repo, pull_number,                event: 'REQUEST_CHANGES',                body: 'greet("") still returns "Hello, !". Reject an empty name with a ValueError before the greeting is built, and cover it with a test.',                comments: line ? [{                  path: 'greet.py', line, side: 'RIGHT',                  body: 'Reject an empty name with a ValueError before the greeting is built.',                }] : [],              });              return;            }            // Step 2: the empty-name guard has no test.            if (!test.added.some((line) => line.includes('ValueError'))) {              const line = firstAddedLine(test.patch);              await github.rest.pulls.createReview({                owner, repo, pull_number,                event: 'REQUEST_CHANGES',                body: 'The empty-name guard is not covered. Add a case in tests/test_greet.py that expects the ValueError, so the suite pins the new behaviour down.',                comments: line ? [{                  path: 'tests/test_greet.py', line, side: 'RIGHT',                  body: 'Add a case that expects the ValueError raised for an empty name.',                }] : [],              });              return;            }            // Step 3: a name that is only whitespace is still accepted.            if (!greet.added.some((line) => line.includes('.strip()'))) {              const line = firstAddedLine(greet.patch);              await github.rest.pulls.createReview({                owner, repo, pull_number,                event: 'REQUEST_CHANGES',                body: 'greet("   ") still returns "Hello,    !". A name that is only whitespace must be rejected the same way an empty name is.',                comments: line ? [{                  path: 'greet.py', line, side: 'RIGHT',                  body: 'Reject a name that is only whitespace with the same guard.',                }] : [],              });              return;            }            // Step 4: the whitespace guard has no test.            if (!test.added.some((line) => line.includes('strip'))) {              const line = firstAddedLine(test.patch);              await github.rest.pulls.createReview({                owner, repo, pull_number,                event: 'REQUEST_CHANGES',                body: 'The whitespace guard is not covered. Add a case in tests/test_greet.py that expects the ValueError for a name that is only whitespace.',                comments: line ? [{                  path: 'tests/test_greet.py', line, side: 'RIGHT',                  body: 'Add a case that expects the ValueError raised for a whitespace-only name.',                }] : [],              });              return;            }            await github.rest.pulls.createReview({              owner, repo, pull_number,              event: 'COMMENT',              body: 'The empty-name guard, its test, the whitespace guard, and its test are all in place.',            });
+name: pc-mate e2e reviewer
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Review the pull request
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const pull_number = context.payload.pull_request.number;
+
+            const { data: files } = await github.rest.pulls.listFiles({
+              owner, repo, pull_number, per_page: 100,
+            });
+
+            const patchOf = (name) => {
+              const file = files.find((item) => item.filename === name);
+              const patch = file && file.patch ? file.patch : '';
+              const added = patch.split('\n').filter((line) => line.startsWith('+') && !line.startsWith('+++'));
+              return { patch, added };
+            };
+
+            const firstAddedLine = (patch) => {
+              let newLine = 0;
+              for (const line of patch.split('\n')) {
+                if (line.startsWith('@@')) {
+                  const match = line.match(/@@ -\d+(?:,\d+)? \+(\d+)/);
+                  if (match) newLine = parseInt(match[1], 10);
+                  continue;
+                }
+                if (line.startsWith('+')) {
+                  newLine += 1;
+                  return newLine;
+                }
+                if (!line.startsWith('-')) newLine += 1;
+              }
+              return null;
+            };
+
+            const greet = patchOf('greet.py');
+            const test = patchOf('tests/test_greet.py');
+
+            // Step 1: the empty name is still accepted.
+            if (!greet.added.some((line) => line.includes('ValueError'))) {
+              const line = firstAddedLine(greet.patch);
+              await github.rest.pulls.createReview({
+                owner, repo, pull_number,
+                event: 'REQUEST_CHANGES',
+                body: 'greet("") still returns "Hello, !". Reject an empty name with a ValueError before the greeting is built, and cover it with a test.',
+                comments: line ? [{
+                  path: 'greet.py', line, side: 'RIGHT',
+                  body: 'Reject an empty name with a ValueError before the greeting is built.',
+                }] : [],
+              });
+              return;
+            }
+
+            // Step 2: the empty-name guard has no test.
+            if (!test.added.some((line) => line.includes('ValueError'))) {
+              const line = firstAddedLine(test.patch);
+              await github.rest.pulls.createReview({
+                owner, repo, pull_number,
+                event: 'REQUEST_CHANGES',
+                body: 'The empty-name guard is not covered. Add a case in tests/test_greet.py that expects the ValueError, so the suite pins the new behaviour down.',
+                comments: line ? [{
+                  path: 'tests/test_greet.py', line, side: 'RIGHT',
+                  body: 'Add a case that expects the ValueError raised for an empty name.',
+                }] : [],
+              });
+              return;
+            }
+
+            // Step 3: a name that is only whitespace is still accepted.
+            if (!greet.added.some((line) => line.includes('.strip()'))) {
+              const line = firstAddedLine(greet.patch);
+              await github.rest.pulls.createReview({
+                owner, repo, pull_number,
+                event: 'REQUEST_CHANGES',
+                body: 'greet("   ") still returns "Hello,    !". A name that is only whitespace must be rejected the same way an empty name is.',
+                comments: line ? [{
+                  path: 'greet.py', line, side: 'RIGHT',
+                  body: 'Reject a name that is only whitespace with the same guard.',
+                }] : [],
+              });
+              return;
+            }
+
+            // Step 4: the whitespace guard has no test.
+            if (!test.added.some((line) => line.includes('strip'))) {
+              const line = firstAddedLine(test.patch);
+              await github.rest.pulls.createReview({
+                owner, repo, pull_number,
+                event: 'REQUEST_CHANGES',
+                body: 'The whitespace guard is not covered. Add a case in tests/test_greet.py that expects the ValueError for a name that is only whitespace.',
+                comments: line ? [{
+                  path: 'tests/test_greet.py', line, side: 'RIGHT',
+                  body: 'Add a case that expects the ValueError raised for a whitespace-only name.',
+                }] : [],
+              });
+              return;
+            }
+
+            await github.rest.pulls.createReview({
+              owner, repo, pull_number,
+              event: 'COMMENT',
+              body: 'The empty-name guard, its test, the whitespace guard, and its test are all in place.',
+            });
