@@ -4,12 +4,6 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
   workflow_dispatch:
-    inputs:
-      pull_request_number:
-        description: The pull request to review
-        required: false
-        type: string
-
 permissions:
   contents: write
   pull-requests: write
@@ -24,9 +18,15 @@ jobs:
           script: |
             const owner = context.repo.owner;
             const repo = context.repo.repo;
-            const number = context.payload.pull_request
-              ? context.payload.pull_request.number
-              : Number(core.getInput('pull_request_number'));
+            // A manual run carries the branch it was dispatched on, so the pull request that
+            // branch belongs to is the one under review.
+            let number = context.payload.pull_request ? context.payload.pull_request.number : null;
+            if (!number) {
+              const { data: open } = await github.rest.pulls.list({
+                owner, repo, state: 'open', head: `${owner}:${context.ref}`,
+              });
+              number = open.length > 0 ? open[0].number : null;
+            }
             if (!number) {
               core.setFailed('no pull request to review');
               return;
