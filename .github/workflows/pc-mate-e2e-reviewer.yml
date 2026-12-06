@@ -78,7 +78,7 @@ jobs:
               body: 'The sandbox checklist is satisfied. Merging this pull request.',
             });
             await github.rest.pulls.merge({
-              owner, repo, pull_request: number, merge_method: 'squash',
+              owner, repo, pull_number: number, merge_method: 'squash',
             });
             core.info('merged');
 
