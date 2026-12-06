@@ -54,7 +54,37 @@ jobs:
             // Step 1: the empty name is still accepted.
             if (!greet.added.some((line) => line.includes('ValueError'))) {
               const line = firstAddedLine(greet.patch);
+  
+            // Step 5: an empty punctuation leaves the greeting unclosed.
+            if (!greet.added.some((line) => line.includes('punctuation must not be empty'))) {
+              const line = firstAddedLine(greet.patch);
               await github.rest.pulls.createReview({
+                owner, repo, pull_number,
+                event: 'REQUEST_CHANGES',
+                body: 'greet("Ada", punctuation="") returns "Hello, Ada", which is not closed by the punctuation the caller asked for. Reject an empty punctuation with a ValueError.',
+                comments: line ? [{
+                  path: 'greet.py', line, side: 'RIGHT',
+                  body: 'Reject an empty punctuation with a ValueError.',
+                }] : [],
+              });
+              return;
+            }
+
+            // Step 6: the empty punctuation guard has no test.
+            if (!test.added.some((line) => line.includes('punctuation=""'))) {
+              const line = firstAddedLine(test.patch);
+              await github.rest.pulls.createReview({
+                owner, repo, pull_number,
+                event: 'REQUEST_CHANGES',
+                body: 'The empty-punctuation guard is not covered. Add a case in tests/test_greet.py that expects the ValueError raised for an empty punctuation.',
+                comments: line ? [{
+                  path: 'tests/test_greet.py', line, side: 'RIGHT',
+                  body: 'Add a case that expects the ValueError raised for an empty punctuation.',
+                }] : [],
+              });
+              return;
+            }
+            await github.rest.pulls.createReview({
                 owner, repo, pull_number,
                 event: 'REQUEST_CHANGES',
                 body: 'greet("") still returns "Hello, !". Reject an empty name with a ValueError before the greeting is built, and cover it with a test.',
