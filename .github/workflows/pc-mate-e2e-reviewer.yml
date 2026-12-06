@@ -24,125 +24,44 @@ jobs:
               owner, repo, pull_number, per_page: 100,
             });
 
-            const patchOf = (name) => {
-              const file = files.find((item) => item.filename === name);
-              const patch = file && file.patch ? file.patch : '';
-              const added = patch.split('\n').filter((line) => line.startsWith('+') && !line.startsWith('+++'));
-              return { patch, added };
-            };
+            const file = files.find((item) => item.filename === 'greet.py');
+            const patch = file && file.patch ? file.patch : '';
+            const added = patch.split('\n').filter((line) => line.startsWith('+') && !line.startsWith('+++'));
+            const guards = added.filter((line) => line.includes('ValueError'));
 
-            const firstAddedLine = (patch) => {
-              let newLine = 0;
-              for (const line of patch.split('\n')) {
-                if (line.startsWith('@@')) {
-                  const match = line.match(/@@ -\d+(?:,\d+)? \+(\d+)/);
-                  if (match) newLine = parseInt(match[1], 10);
-                  continue;
-                }
-                if (line.startsWith('+')) {
-                  newLine += 1;
-                  return newLine;
-                }
-                if (!line.startsWith('-')) newLine += 1;
+            if (guards.length === 0) {
+              await github.rest.pulls.createReview({
+                owner, repo, pull_number,
+                event: 'COMMENT',
+                body: 'No guard was added to greet(), so this change only adds the punctuation parameter.',
+              });
+              return;
+            }
+
+            let newLine = 0;
+            let anchor = null;
+            for (const line of patch.split('\n')) {
+              if (line.startsWith('@@')) {
+                const match = line.match(/@@ -\d+(?:,\d+)? \+(\d+)/);
+                if (match) newLine = parseInt(match[1], 10);
+                continue;
               }
-              return null;
-            };
-
-            const greet = patchOf('greet.py');
-            const test = patchOf('tests/test_greet.py');
-
-            // Step 1: the empty name is still accepted.
-            if (!greet.added.some((line) => line.includes('ValueError'))) {
-              const line = firstAddedLine(greet.patch);
-  
-            // Step 5: an empty punctuation leaves the greeting unclosed.
-            if (!greet.added.some((line) => line.includes('punctuation must not be empty'))) {
-              const line = firstAddedLine(greet.patch);
-              await github.rest.pulls.createReview({
-                owner, repo, pull_number,
-                event: 'REQUEST_CHANGES',
-                body: 'greet("Ada", punctuation="") returns "Hello, Ada", which is not closed by the punctuation the caller asked for. Reject an empty punctuation with a ValueError.',
-                comments: line ? [{
-                  path: 'greet.py', line, side: 'RIGHT',
-                  body: 'Reject an empty punctuation with a ValueError.',
-                }] : [],
-              });
-              return;
-            }
-
-            // Step 6: the empty punctuation guard has no test.
-            if (!test.added.some((line) => line.includes('punctuation=""'))) {
-              const line = firstAddedLine(test.patch);
-              await github.rest.pulls.createReview({
-                owner, repo, pull_number,
-                event: 'REQUEST_CHANGES',
-                body: 'The empty-punctuation guard is not covered. Add a case in tests/test_greet.py that expects the ValueError raised for an empty punctuation.',
-                comments: line ? [{
-                  path: 'tests/test_greet.py', line, side: 'RIGHT',
-                  body: 'Add a case that expects the ValueError raised for an empty punctuation.',
-                }] : [],
-              });
-              return;
-            }
-            await github.rest.pulls.createReview({
-                owner, repo, pull_number,
-                event: 'REQUEST_CHANGES',
-                body: 'greet("") still returns "Hello, !". Reject an empty name with a ValueError before the greeting is built, and cover it with a test.',
-                comments: line ? [{
-                  path: 'greet.py', line, side: 'RIGHT',
-                  body: 'Reject an empty name with a ValueError before the greeting is built.',
-                }] : [],
-              });
-              return;
-            }
-
-            // Step 2: the empty-name guard has no test.
-            if (!test.added.some((line) => line.includes('ValueError'))) {
-              const line = firstAddedLine(test.patch);
-              await github.rest.pulls.createReview({
-                owner, repo, pull_number,
-                event: 'REQUEST_CHANGES',
-                body: 'The empty-name guard is not covered. Add a case in tests/test_greet.py that expects the ValueError, so the suite pins the new behaviour down.',
-                comments: line ? [{
-                  path: 'tests/test_greet.py', line, side: 'RIGHT',
-                  body: 'Add a case that expects the ValueError raised for an empty name.',
-                }] : [],
-              });
-              return;
-            }
-
-            // Step 3: a name that is only whitespace is still accepted.
-            if (!greet.added.some((line) => line.includes('.strip()'))) {
-              const line = firstAddedLine(greet.patch);
-              await github.rest.pulls.createReview({
-                owner, repo, pull_number,
-                event: 'REQUEST_CHANGES',
-                body: 'greet("   ") still returns "Hello,    !". A name that is only whitespace must be rejected the same way an empty name is.',
-                comments: line ? [{
-                  path: 'greet.py', line, side: 'RIGHT',
-                  body: 'Reject a name that is only whitespace with the same guard.',
-                }] : [],
-              });
-              return;
-            }
-
-            // Step 4: the whitespace guard has no test.
-            if (!test.added.some((line) => line.includes('strip'))) {
-              const line = firstAddedLine(test.patch);
-              await github.rest.pulls.createReview({
-                owner, repo, pull_number,
-                event: 'REQUEST_CHANGES',
-                body: 'The whitespace guard is not covered. Add a case in tests/test_greet.py that expects the ValueError for a name that is only whitespace.',
-                comments: line ? [{
-                  path: 'tests/test_greet.py', line, side: 'RIGHT',
-                  body: 'Add a case that expects the ValueError raised for a whitespace-only name.',
-                }] : [],
-              });
-              return;
+              if (line.startsWith('+')) {
+                newLine += 1;
+                if (anchor === null && line.includes('ValueError')) {
+                  anchor = newLine;
+                }
+                continue;
+              }
+              if (!line.startsWith('-')) newLine += 1;
             }
 
             await github.rest.pulls.createReview({
               owner, repo, pull_number,
-              event: 'COMMENT',
-              body: 'The empty-name guard, its test, the whitespace guard, and its test are all in place.',
+              event: 'REQUEST_CHANGES',
+              body: 'This pull request was asked for one thing only: an optional punctuation parameter that defaults to "!". It also makes greet() raise ValueError for an empty name, and greet("") used to return "Hello, !" before this change, so the extra guard is an unrequested breaking change. Take the guard back out and keep the change to the punctuation parameter.',
+              comments: anchor ? [{
+                path: 'greet.py', line: anchor, side: 'RIGHT',
+                body: 'This guard is outside the scope of the request and changes how greet("") behaves. Remove it.',
+              }] : [],
             });
