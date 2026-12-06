@@ -3,7 +3,8 @@ name: pc-mate e2e reviewer
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs: {}
 permissions:
   contents: write
   pull-requests: write
