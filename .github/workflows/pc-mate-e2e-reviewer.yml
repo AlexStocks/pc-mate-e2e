@@ -27,12 +27,49 @@ jobs:
             const patch = file && file.patch ? file.patch : '';
             const added = patch.split('\n').filter((line) => line.startsWith('+') && !line.startsWith('+++'));
             const satisfied = added.some((line) => line.includes('ValueError'));
+            const testFile = files.find((item) => item.filename === 'tests/test_greet.py');
+            const testPatch = testFile && testFile.patch ? testFile.patch : '';
+            const testAdded = testPatch.split('\n').filter((line) => line.startsWith('+') && !line.startsWith('+++'));
+            const named = testAdded.some((line) => line.includes('def test_greet_custom_punctuation'));
 
-            if (satisfied) {
+            if (satisfied && named) {
               await github.rest.pulls.createReview({
                 owner, repo, pull_number,
                 event: 'APPROVE',
                 body: 'The optional `punctuation` parameter is in place and the behaviour is covered by a test. Approving.',
+              });
+              return;
+            }
+
+            if (!named) {
+              let newLine = 0;
+              for (const line of testPatch.split('\n')) {
+                if (line.startsWith('@@')) {
+                  const match = line.match(/@@ -\d+(?:,\d+)? \+(\d+)/);
+                  if (match) newLine = parseInt(match[1], 10);
+                  continue;
+                }
+                if (line.startsWith('+')) {
+                  newLine += 1;
+                  await github.rest.pulls.createReview({
+                    owner, repo, pull_number,
+                    event: 'REQUEST_CHANGES',
+                    body: 'The custom punctuation case must live in a test function named exactly `test_greet_custom_punctuation`, so the suite can address it by name. Rename the test and push again.',
+                    comments: [{
+                      path: 'tests/test_greet.py',
+                      line: newLine,
+                      side: 'RIGHT',
+                      body: 'Rename this test function to `test_greet_custom_punctuation`.',
+                    }],
+                  });
+                  return;
+                }
+                if (!line.startsWith('-')) newLine += 1;
+              }
+              await github.rest.pulls.createReview({
+                owner, repo, pull_number,
+                event: 'REQUEST_CHANGES',
+                body: 'The custom punctuation case must live in a test function named exactly `test_greet_custom_punctuation`. Add it and push again.',
               });
               return;
             }
